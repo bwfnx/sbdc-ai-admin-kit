@@ -33,11 +33,16 @@ def test_generator():
         assert kit['badge'] in html and kit['maintainer'] in html
     assert 'Skill guides — Maryland SBDC' in index
     assert '/blob/main/skills/transcript-to-action-plan-client-email/SKILL.md' in page  # source_repo link
+    # a kit with a marketplace sends every assistant there, with the update switch, and never to a download
+    for needle in ('Add marketplace', '<code>bwfnx/sbdc-toolkit</code>', 'Sync automatically',
+                   '/plugin install sbdc-toolkit@maryland-sbdc', 'turn auto-update on', 'A downloaded copy never updates'):
+        assert needle in page, needle
+    assert 'releases/latest' not in page and 'drag it into a chat' not in page
     shutil.rmtree(tmp)
 
     # another center, no filter, no source repo: its own names, both guides, fallback text
     hi = dict(kit, center='Hawaii SBDC', maintainer='Joe Burnes', badge='Hawaii SBDC',
-              only_plugin=None, source_repo=None, chatgpt_fallback='ask Joe.')
+              only_plugin=None, source_repo=None, chatgpt_fallback='ask Joe.', marketplace=None)
     hi['for'] = 'Hawaii SBDC advisors'   # 'for' is a Python keyword, so it can't be a dict() kwarg
     tmp, out = build(hi, [spec, private])
     page, index = read(out, spec['slug'] + '.html'), read(out, 'index.html')
@@ -48,11 +53,11 @@ def test_generator():
 
     # a kit with no files_step and its own lead-in; a spec with its own ChatGPT row
     own = dict(spec, chatgpt_note='paste it into a new Project.')
-    k2 = dict(kit, files_step='', setup_lead='On ChatGPT, do row 1.')
+    k2 = dict(kit, files_step='', marketplace=None, setup_lead='On ChatGPT, do row 1.')
     tmp, out = build(k2, [own])
     page = read(out, spec['slug'] + '.html')
     assert 'On ChatGPT, do row 1.' in page and 'paste it into a new Project.' in page
-    assert kit['files_step'] not in page and 'Pick your row' not in page
+    assert 'Get the files' not in page and 'Pick your row' not in page
     shutil.rmtree(tmp)
 
     # a kit with doors renders them on the index (and drops files_panel); without doors the panel still renders

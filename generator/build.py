@@ -32,6 +32,18 @@ def fill(tpl, kit, values):
     for k, v in values.items(): tpl = tpl.replace('{{' + k + '}}', v)
     return tpl
 
+def marketplace_steps(mp, repo, path):
+    """Install rows for a kit that ships a plugin marketplace. A marketplace install updates; a downloaded copy never does."""
+    src, name, plugin = e(mp['source']), e(mp['name']), e(mp['plugin'])
+    shown = e(mp.get('display') or mp['plugin'])
+    copy = ('<a href="%s/blob/main/%s" target="_blank" rel="noopener">%s</a>' % (e(repo), e(path), e(path))) if repo and path else 'the skill file'
+    return ''.join('<li>%s</li>' % x for x in [
+        '<b>Install through the marketplace:</b> it is the only way that keeps you current. Every assistant takes the same source: <code>%s</code>.' % src,
+        '<b>Claude app</b> (desktop or claude.ai): open <b>Customize</b>, then <b>Plugins</b>. Select <b>Add marketplace</b>, paste <code>%s</code>, then <b>Install</b> %s. Turn on <b>Sync automatically</b> so updates arrive by themselves.' % (src, plugin),
+        '<b>ChatGPT</b> (Work mode): <b>Plugins &amp; skills</b> &rarr; <b>Plugins</b> &rarr; the arrow next to <b>Add</b> &rarr; <b>Add marketplace</b>. In <b>Source</b>, paste only <code>%s</code>, click <b>Add marketplace</b>, then <b>Install</b> %s if it asks. No plugins on your account? Copy %s into a Project&rsquo;s instructions instead; that copy won&rsquo;t update itself.' % (src, shown, copy),
+        '<b>Claude Code:</b> <code>/plugin marketplace add %s</code> then <code>/plugin install %s@%s</code>. Then run <code>/plugin</code>, open <b>Marketplaces</b>, select <b>%s</b> and turn auto-update on.' % (src, plugin, name, name),
+        '<b>Installed a downloaded copy before</b> (a <code>.plugin</code> file or a zip)? Remove it, then add the marketplace above. A downloaded copy never updates.'])
+
 def render(spec, tpl, kit):
     t = spec.get('type', 'conversation'); plug = spec.get('plugin', {}); setup = spec.get('setup', {}); use = spec.get('use', {})
     parts = []
@@ -54,26 +66,30 @@ def render(spec, tpl, kit):
     # Setup
     lead = kit.get('setup_lead') or 'The skill is plain instructions, so it runs wherever you already work. Pick your row:'
     body = '<div class="two"><div><h3>Getting it on your side</h3><p class="sub">' + lead + '</p><ol class="steps">'
-    if kit.get('files_step'): body += '<li>' + kit['files_step'] + '</li>'
-    if plug.get('install_cowork'):
-        body += '<li><b>Claude desktop app:</b> download <code>%s</code> from %s, drag it into a chat, click <b>Accept</b>.</li>' % (e(plug['install_cowork']), kit['cowork_where'])
-    gpt = spec.get('chatgpt_url') or plug.get('chatgpt_url')
+    mp = kit.get('marketplace')
     repo, only = kit.get('source_repo'), kit.get('only_plugin') or ''
-    if gpt:
-        chat = 'open the GPT: <a href="%s" target="_blank" rel="noopener">%s</a>. Same skill, same outputs.' % (e(gpt), e(gpt))
-    elif spec.get('chatgpt_note'):
-        chat = spec['chatgpt_note']
-    elif repo:
-        # A skill is a Markdown file, so any assistant that accepts custom instructions can run it. Link the actual file.
-        src = spec.get('source', '')
-        path = src.split('/', 1)[1] if only and src.startswith(only + '/') else src
-        chat = ('this skill is a plain Markdown file, not Claude-specific. Open <a href="%s/blob/main/%s" target="_blank" '
-                'rel="noopener">%s</a>, copy the whole file, and paste it into a ChatGPT Project&rsquo;s instructions or a '
-                'custom GPT. Same instructions, same outputs.') % (e(repo), e(path), e(path))
+    src = spec.get('source', '')
+    path = src.split('/', 1)[1] if only and src.startswith(only + '/') else src
+    if mp and plug:
+        body += marketplace_steps(mp, repo, path)
     else:
-        chat = spec.get('chatgpt_note') or plug.get('chatgpt_note') or kit['chatgpt_fallback']
-    body += '<li><b>ChatGPT:</b> ' + chat + '</li>'
-    if plug.get('install_code'): body += '<li><b>Claude Code:</b> ' + ' then '.join('<code>%s</code>' % e(c) for c in plug['install_code']) + '</li>'
+        if kit.get('files_step'): body += '<li>' + kit['files_step'] + '</li>'
+        if plug.get('install_cowork'):
+            body += '<li><b>Claude desktop app:</b> download <code>%s</code> from %s, drag it into a chat, click <b>Accept</b>.</li>' % (e(plug['install_cowork']), kit.get('cowork_where') or 'the repository')
+        gpt = spec.get('chatgpt_url') or plug.get('chatgpt_url')
+        if gpt:
+            chat = 'open the GPT: <a href="%s" target="_blank" rel="noopener">%s</a>. Same skill, same outputs.' % (e(gpt), e(gpt))
+        elif spec.get('chatgpt_note'):
+            chat = spec['chatgpt_note']
+        elif repo:
+            # A skill is a Markdown file, so any assistant that accepts custom instructions can run it. Link the actual file.
+            chat = ('this skill is a plain Markdown file, not Claude-specific. Open <a href="%s/blob/main/%s" target="_blank" '
+                    'rel="noopener">%s</a>, copy the whole file, and paste it into a ChatGPT Project&rsquo;s instructions or a '
+                    'custom GPT. Same instructions, same outputs.') % (e(repo), e(path), e(path))
+        else:
+            chat = spec.get('chatgpt_note') or plug.get('chatgpt_note') or kit['chatgpt_fallback']
+        body += '<li><b>ChatGPT:</b> ' + chat + '</li>'
+        if plug.get('install_code'): body += '<li><b>Claude Code:</b> ' + ' then '.join('<code>%s</code>' % e(c) for c in plug['install_code']) + '</li>'
     body += ''.join('<li>' + s + '</li>' for s in setup.get('steps', []))
     body += '</ol></div><div><h3>Your first conversation</h3>'
     if setup.get('first_say'): body += '<p>Open a new chat and say:</p>' + say([setup['first_say']])
